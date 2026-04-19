@@ -57,11 +57,13 @@ docs/
 - [x] Phase 1 — Domain model, RLS, admin
 - [x] Phase 2 — Booking flow + marketing site
 - [x] Phase 3 — Owner PWA
-- [ ] Phase 4 — Walker PWA
-- [ ] Phase 5 — Billing sync + weekly cron
-- [ ] Phase 6 — Polish, edge cases, launch
+- [x] Phase 4 — Walker PWA (GPS, offline queue, photos, report submission)
+- [x] Phase 5 — Billing cron, materialization, webhook processor, systemd timers
+- [x] Phase 6 — Polish (error/not-found pages, health probe, sitemap, analytics hook)
 
-Status is also tracked inline in [the plan](docs/plans/2026-04-19-001-feat-dog-walker-platform-plan.md).
+**Next step:** walk through [`TASKS.md`](TASKS.md) — it's the ordered punch list of the external accounts, API keys, DNS records, and physical devices I couldn't provision from here.
+
+Full design: [`docs/plans/2026-04-19-001-feat-dog-walker-platform-plan.md`](docs/plans/2026-04-19-001-feat-dog-walker-platform-plan.md).
 
 ## License
 
