@@ -1,0 +1,78 @@
+# Minimal dev stack. Run `pnpm db:up` or `docker compose -f infra/docker-compose.dev.yml up -d`.
+#
+# What this DOES run: Postgres (shared, multi-db) + a tiny Supabase auth/rest/storage trio
+# if you pass `--profile supabase`. Default is Postgres-only for fast iteration.
+#
+# What this does NOT run: Cal.diy, Invoice Ninja, Caddy. Those belong to the production stack
+# (`docker-compose.yml`). In dev, the Next.js app stubs/mocks those integrations through
+# typed clients so you can work without them.
+
+name: dogwalker-dev
+
+services:
+  postgres:
+    build: ./postgres
+    image: dogwalker-postgres:dev
+    container_name: dogwalker-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: postgres
+      POSTGRES_EXTRA_DATABASES: ${POSTGRES_EXTRA_DATABASES:-app,cal,invoiceninja}
+    ports:
+      - "${POSTGRES_PORT:-54322}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./postgres/init-databases.sh:/docker-entrypoint-initdb.d/00-init-databases.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # --- Supabase services (opt-in: `docker compose --profile supabase up`) -------------------
+  # Realistic local Supabase emulation. Heavier; only enable if you're working on auth/storage.
+
+  gotrue:
+    image: supabase/gotrue:v2.158.1
+    profiles: ["supabase"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      GOTRUE_API_HOST: 0.0.0.0
+      GOTRUE_API_PORT: 9999
+      GOTRUE_DB_DRIVER: postgres
+      GOTRUE_DB_DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD:-postgres}@postgres:5432/app?search_path=auth
+      GOTRUE_SITE_URL: ${NEXT_PUBLIC_SITE_URL:-http://localhost:3000}
+      GOTRUE_URI_ALLOW_LIST: ${NEXT_PUBLIC_SITE_URL:-http://localhost:3000}
+      GOTRUE_JWT_SECRET: ${SUPABASE_JWT_SECRET:-super-secret-jwt-token-with-at-least-32-characters-long}
+      GOTRUE_JWT_EXP: 3600
+      GOTRUE_JWT_DEFAULT_GROUP_NAME: authenticated
+      GOTRUE_MAILER_AUTOCONFIRM: "false"
+      GOTRUE_SMTP_HOST: ${SMTP_HOST:-}
+      GOTRUE_SMTP_PORT: ${SMTP_PORT:-587}
+      GOTRUE_SMTP_USER: ${SMTP_USER:-}
+      GOTRUE_SMTP_PASS: ${SMTP_PASS:-}
+      GOTRUE_SMTP_ADMIN_EMAIL: ${SMTP_ADMIN_EMAIL:-hello@example.com}
+      GOTRUE_SMTP_SENDER_NAME: ${SMTP_SENDER_NAME:-Dog Walker}
+    ports:
+      - "9999:9999"
+
+  postgrest:
+    image: postgrest/postgrest:v12.2.3
+    profiles: ["supabase"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGRST_DB_URI: postgres://postgres:${POSTGRES_PASSWORD:-postgres}@postgres:5432/app
+      PGRST_DB_SCHEMAS: public
+      PGRST_DB_ANON_ROLE: anon
+      PGRST_JWT_SECRET: ${SUPABASE_JWT_SECRET:-super-secret-jwt-token-with-at-least-32-characters-long}
+    ports:
+      - "3002:3000"
+
+volumes:
+  pgdata:

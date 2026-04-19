@@ -1,0 +1,17 @@
+{
+  "name": "Dog Walker · Walker",
+  "short_name": "DW Walker",
+  "description": "Run your dog-walking day.",
+  "start_url": "/walker",
+  "scope": "/walker",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#fbf8f2",
+  "theme_color": "#c97a5a",
+  "id": "/walker",
+  "icons": [
+    { "src": "/icons/walker-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/walker-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ],
+  "prefer_related_applications": false
+}

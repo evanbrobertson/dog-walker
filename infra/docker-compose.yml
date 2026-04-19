@@ -1,0 +1,204 @@
+# Production stack. Caddy on 80/443 is the only public-facing service; everything else
+# communicates on the internal Docker network. Deploy with:
+#   docker compose -f infra/docker-compose.yml up -d
+#
+# Before first production start:
+#   1. Rotate every demo Supabase key (JWT secret, anon key, service-role key, Studio password).
+#   2. Point DNS for the subdomains below at this VPS.
+#   3. Verify `caddy_data` is a named volume (see bottom) — losing it = Let's Encrypt lockout.
+#
+# For the full canonical Supabase compose (realtime, storage-api, kong, studio, imgproxy,
+# functions, meta, supavisor, analytics, vector), see the upstream Supabase self-host repo:
+# https://github.com/supabase/supabase/tree/master/docker
+#
+# This file ships with a *trimmed* Supabase layer (Postgres + GoTrue + PostgREST + Storage
+# + Kong + Studio) sufficient for this app's needs on a CPX31. Add realtime etc. only when
+# you need them and you have the RAM budget.
+
+name: dogwalker
+
+x-postgres-env: &postgres-env
+  POSTGRES_USER: postgres
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"  # HTTP/3
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - web
+      - kong
+      - cal
+      - invoiceninja
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      <<: *postgres-env
+      POSTGRES_DB: postgres
+      POSTGRES_EXTRA_DATABASES: app,cal,invoiceninja,supabase_storage
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./postgres/init-databases.sh:/docker-entrypoint-initdb.d/00-init-databases.sh:ro
+    shm_size: 256mb
+    mem_limit: 2g
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  kong:
+    image: kong:3.9
+    restart: unless-stopped
+    environment:
+      KONG_DATABASE: "off"
+      KONG_DECLARATIVE_CONFIG: /kong.yml
+      KONG_DNS_ORDER: LAST,A,CNAME
+      KONG_PLUGINS: request-transformer,cors,key-auth,acl
+      KONG_NGINX_PROXY_PROXY_BUFFER_SIZE: 160k
+      KONG_NGINX_PROXY_PROXY_BUFFERS: 64 160k
+    volumes:
+      - ./kong.yml:/kong.yml:ro
+    depends_on:
+      - postgres
+    mem_limit: 256m
+
+  gotrue:
+    image: supabase/gotrue:v2.158.1
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      GOTRUE_API_HOST: 0.0.0.0
+      GOTRUE_API_PORT: 9999
+      GOTRUE_DB_DRIVER: postgres
+      GOTRUE_DB_DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD}@postgres:5432/app?search_path=auth
+      GOTRUE_SITE_URL: ${NEXT_PUBLIC_SITE_URL}
+      GOTRUE_URI_ALLOW_LIST: ${NEXT_PUBLIC_SITE_URL}
+      GOTRUE_JWT_SECRET: ${SUPABASE_JWT_SECRET}
+      GOTRUE_JWT_EXP: 3600
+      GOTRUE_JWT_DEFAULT_GROUP_NAME: authenticated
+      GOTRUE_MAILER_AUTOCONFIRM: "false"
+      GOTRUE_SMTP_HOST: ${SMTP_HOST}
+      GOTRUE_SMTP_PORT: ${SMTP_PORT}
+      GOTRUE_SMTP_USER: ${SMTP_USER}
+      GOTRUE_SMTP_PASS: ${SMTP_PASS}
+      GOTRUE_SMTP_ADMIN_EMAIL: ${SMTP_ADMIN_EMAIL}
+      GOTRUE_SMTP_SENDER_NAME: ${SMTP_SENDER_NAME}
+    mem_limit: 256m
+
+  postgrest:
+    image: postgrest/postgrest:v12.2.3
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGRST_DB_URI: postgres://postgres:${POSTGRES_PASSWORD}@postgres:5432/app
+      PGRST_DB_SCHEMAS: public
+      PGRST_DB_ANON_ROLE: anon
+      PGRST_JWT_SECRET: ${SUPABASE_JWT_SECRET}
+    mem_limit: 256m
+
+  storage:
+    image: supabase/storage-api:v1.11.6
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      ANON_KEY: ${SUPABASE_ANON_KEY}
+      SERVICE_KEY: ${SUPABASE_SERVICE_ROLE_KEY}
+      POSTGREST_URL: http://postgrest:3000
+      PGRST_JWT_SECRET: ${SUPABASE_JWT_SECRET}
+      DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD}@postgres:5432/app
+      FILE_SIZE_LIMIT: "52428800"
+      STORAGE_BACKEND: file
+      FILE_STORAGE_BACKEND_PATH: /var/lib/storage
+      TENANT_ID: dogwalker
+      REGION: local
+    volumes:
+      - storage_data:/var/lib/storage
+    mem_limit: 512m
+
+  studio:
+    image: supabase/studio:latest
+    restart: unless-stopped
+    environment:
+      STUDIO_PG_META_URL: http://postgres:5432
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      DEFAULT_ORGANIZATION_NAME: Dog Walker
+      SUPABASE_URL: ${NEXT_PUBLIC_SITE_URL}
+      SUPABASE_ANON_KEY: ${SUPABASE_ANON_KEY}
+      SUPABASE_SERVICE_KEY: ${SUPABASE_SERVICE_ROLE_KEY}
+      DASHBOARD_USERNAME: ${SUPABASE_DASHBOARD_USER}
+      DASHBOARD_PASSWORD: ${SUPABASE_DASHBOARD_PASSWORD}
+    mem_limit: 256m
+
+  cal:
+    # Placeholder — replace with the exact Cal.diy / Cal.com self-host image once selected.
+    # The Cal.com repo publishes a docker-compose example; this service stub documents
+    # the expected env so Caddy routing works. See:
+    # https://github.com/calcom/docker
+    image: calcom/cal.com:latest
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      NEXTAUTH_SECRET: ${CAL_API_KEY}
+      CALENDSO_ENCRYPTION_KEY: ${CAL_API_KEY}
+      DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD}@postgres:5432/cal
+      NEXT_PUBLIC_WEBAPP_URL: ${CAL_BASE_URL}
+    mem_limit: 1g
+
+  invoiceninja:
+    image: invoiceninja/invoiceninja:5
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      APP_URL: ${INVOICE_NINJA_BASE_URL}
+      APP_KEY: ${INVOICE_NINJA_API_TOKEN}
+      DB_CONNECTION: pgsql
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_DATABASE: invoiceninja
+      DB_USERNAME: postgres
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - invoiceninja_public:/var/www/app/public
+      - invoiceninja_storage:/var/www/app/storage
+    mem_limit: 512m
+
+  web:
+    build:
+      context: ..
+      dockerfile: apps/web/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file:
+      - ./.env
+    mem_limit: 1g
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:
+  storage_data:
+  invoiceninja_public:
+  invoiceninja_storage:

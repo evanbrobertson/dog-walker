@@ -1,0 +1,63 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 44 33% 97%; /* cream */
+    --foreground: 140 20% 12%; /* deep sage-black */
+    --card: 0 0% 100%;
+    --card-foreground: 140 20% 12%;
+    --muted: 44 20% 92%;
+    --muted-foreground: 140 8% 40%;
+    --border: 44 15% 86%;
+    --input: 44 15% 86%;
+    --ring: 18 55% 55%; /* terracotta focus ring */
+    --primary: 140 20% 35%; /* sage */
+    --primary-foreground: 44 33% 97%;
+    --secondary: 44 25% 90%;
+    --secondary-foreground: 140 20% 20%;
+    --accent: 18 55% 55%; /* terracotta CTA */
+    --accent-foreground: 44 33% 97%;
+    --destructive: 0 70% 45%;
+    --destructive-foreground: 0 0% 100%;
+    --radius: 0.625rem;
+  }
+
+  .dark {
+    --background: 140 18% 9%;
+    --foreground: 44 25% 92%;
+    --card: 140 16% 12%;
+    --card-foreground: 44 25% 92%;
+    --muted: 140 10% 18%;
+    --muted-foreground: 140 8% 62%;
+    --border: 140 10% 22%;
+    --input: 140 10% 22%;
+    --ring: 18 55% 55%;
+    --primary: 140 30% 55%;
+    --primary-foreground: 140 18% 9%;
+    --secondary: 140 10% 18%;
+    --secondary-foreground: 44 25% 92%;
+    --accent: 18 55% 55%;
+    --accent-foreground: 44 25% 92%;
+    --destructive: 0 60% 45%;
+    --destructive-foreground: 0 0% 100%;
+  }
+
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+    font-feature-settings: "rlig" 1, "calt" 1;
+  }
+}
+
+@layer utilities {
+  .text-balance {
+    text-wrap: balance;
+  }
+  .text-pretty {
+    text-wrap: pretty;
+  }
+}

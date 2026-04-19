@@ -1,0 +1,53 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build output
+.next/
+out/
+dist/
+build/
+*.tsbuildinfo
+
+# Environment
+.env
+.env.local
+.env.*.local
+!.env.example
+!.env.*.example
+infra/.env
+*.sops.decrypted*
+
+# Logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# Editor / OS
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.example.json
+
+# Test output
+coverage/
+playwright-report/
+test-results/
+
+# Next.js PWA (Serwist outputs)
+apps/web/public/sw.js
+apps/web/public/sw.js.map
+apps/web/public/swe-worker-*.js
+apps/web/public/workbox-*.js
+
+# Local state
+.supabase/
+supabase/.temp/
+
+# Caddy state (if running locally outside docker volume)
+infra/caddy_data/
+infra/caddy_config/
+
+# Misc
+.turbo/

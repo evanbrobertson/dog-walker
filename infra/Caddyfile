@@ -1,0 +1,46 @@
+# Caddy v2 config for production deploy. Replace `walkingbusiness.com` with your domain.
+#
+# Auto-HTTPS via Let's Encrypt HTTP-01. Requires ports 80 + 443 reachable and DNS pointing here.
+# See: https://caddyserver.com/docs/automatic-https
+
+{
+  # Global options — trust private Docker network for X-Forwarded-For rewrites
+  servers {
+    trusted_proxies static private_ranges
+  }
+}
+
+# --- Public apex + www ---------------------------------------------------------------------
+walkingbusiness.com, www.walkingbusiness.com {
+  encode gzip zstd
+  reverse_proxy web:3000
+}
+
+# --- Admin-only subdomains (basic auth gate; prefer Tailscale allowlist in production) -----
+cal.walkingbusiness.com {
+  basicauth {
+    # Generate with: docker run --rm caddy caddy hash-password --plaintext 'YOUR_PASSWORD'
+    admin JDJhJDE0JEVNMGdlcFZxa1NZVGhQMlBhemg2dGVLS0xwbHYzbzdCTUtkV25LdFhNMmdUcnJsR09zSHNT
+  }
+  reverse_proxy cal:3000
+}
+
+billing.walkingbusiness.com {
+  basicauth {
+    admin JDJhJDE0JEVNMGdlcFZxa1NZVGhQMlBhemg2dGVLS0xwbHYzbzdCTUtkV25LdFhNMmdUcnJsR09zSHNT
+  }
+  reverse_proxy invoiceninja:80
+}
+
+db.walkingbusiness.com {
+  basicauth {
+    admin JDJhJDE0JEVNMGdlcFZxa1NZVGhQMlBhemg2dGVLS0xwbHYzbzdCTUtkV25LdFhNMmdUcnJsR09zSHNT
+  }
+  reverse_proxy studio:3000
+}
+
+# --- API routing for the Supabase stack (optional; app talks to Kong directly in prod) -----
+# Uncomment if you want /auth, /storage, /rest exposed under a single API subdomain.
+# api.walkingbusiness.com {
+#   reverse_proxy kong:8000
+# }
