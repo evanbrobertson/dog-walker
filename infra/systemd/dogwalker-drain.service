@@ -1,0 +1,12 @@
+[Unit]
+Description=Dog Walker — drain outbox (ship Cal + Invoice Ninja calls)
+After=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/dogwalker/cron.env
+ExecStart=/usr/bin/curl -fsS -X POST \
+  -H "Authorization: Bearer ${CRON_SECRET}" \
+  "${DOGWALKER_BASE_URL}/api/cron/drain"
+StandardOutput=journal
+StandardError=journal
