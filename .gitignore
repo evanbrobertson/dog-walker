@@ -41,6 +41,9 @@ apps/web/public/sw.js.map
 apps/web/public/swe-worker-*.js
 apps/web/public/workbox-*.js
 
+# Dev-mode walk-photo uploads (replaced by Supabase Storage in production)
+apps/web/public/uploads/
+
 # Local state
 .supabase/
 supabase/.temp/
